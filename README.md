@@ -135,6 +135,6 @@ On an account where Textract is allowed, Textract is used first with no code cha
 
 ## Group members
 
-- Member 1: _name_
-- Member 2: _name_
-- Member 3: _name_
+- Member 1: _Hassan Khalid_
+- Member 2: _Ajwa Asghar_
+- Member 3: _Maham Imran_
