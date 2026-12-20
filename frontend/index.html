@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartReceipt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<style>
+  :root { --bg:#f3f4ef; --card:#fff; --ink:#122224; --mute:#5f6d6e; --line:#e2e5df;
+          --deep:#0c3b3d; --deep2:#124e50; --mint:#2bb39a; --mint-l:#e3f5f0;
+          --coral:#ff6b4a; --coral-l:#fff0ec; --amber:#b86e00; --amber-l:#fff4e0; --ok:#1d8a6f; --bad:#d64527; }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { height:100%; }
+  body { margin:0; font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  h1, h2, h3 { font-family:Manrope,Inter,sans-serif; margin:0; letter-spacing:-.01em; }
+  .hidden { display:none !important; }
+  .small { font-size:13px; color:var(--mute); }
+
+  /* buttons and inputs */
+  button { font:600 14px Inter,sans-serif; background:var(--deep); color:#fff; border:0; border-radius:10px; padding:11px 16px; cursor:pointer; min-height:42px; transition:background .15s, transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
+  button:hover { background:var(--deep2); }
+  button:active { transform:translateY(1px); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #8fd9c9; outline-offset:2px; }
+  button:disabled { opacity:.55; cursor:default; }
+  button.ghost { background:transparent; color:var(--deep); border:1.5px solid #c9d3d0; }
+  button.ghost:hover { background:#eef2ef; }
+  button.accent { background:var(--coral); }
+  button.accent:hover { background:#f2552f; }
+  button.danger { background:var(--bad); }
+  button.danger:hover { background:#b8381d; }
+  button.link { background:none; color:var(--bad); padding:6px 2px; min-height:32px; font-size:13px; }
+  button.link:hover { background:none; text-decoration:underline; }
+  label { display:block; font-size:13px; font-weight:500; color:var(--mute); margin:14px 0 6px; }
+  input, select { width:100%; padding:11px 12px; border:1.5px solid var(--line); border-radius:10px; font:16px Inter,sans-serif; background:#fff; color:var(--ink); }
+  .msg { font-size:13.5px; margin-top:10px; min-height:20px; }
+  .msg.err { color:var(--bad); } .msg.ok { color:var(--ok); font-weight:600; }
+  .spin { display:inline-block; width:15px; height:15px; border:2.5px solid rgba(255,255,255,.45); border-top-color:#fff; border-radius:50%; animation:rot .7s linear infinite; vertical-align:-3px; margin-right:8px; }
+  @keyframes rot { to { transform:rotate(360deg); } }
+
+  /* top bar */
+  header { background:var(--deep); color:#fff; padding:12px clamp(16px,3vw,32px); display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand h1 { font-size:20px; font-weight:800; }
+  .brand small { display:block; font-size:12px; opacity:.7; font-weight:500; }
+  .user { display:flex; align-items:center; gap:12px; font-size:13.5px; }
+  .user .who { opacity:.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:42vw; }
+  header button.ghost { color:#fff; border-color:rgba(255,255,255,.45); min-height:36px; padding:7px 14px; white-space:nowrap; }
+  header button.ghost:hover { background:rgba(255,255,255,.1); }
+  #setup-warning { background:var(--amber-l); color:#6d4100; padding:10px 16px; font-size:13px; }
+
+  /* ===== login screen ===== */
+  #auth { min-height:calc(100vh - 64px); display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }
+  .pitch { background:linear-gradient(160deg,var(--deep) 0%,#0f5a55 100%); color:#fff; padding:clamp(32px,6vw,80px); display:flex; flex-direction:column; justify-content:center; gap:28px; position:relative; overflow:hidden; }
+  .pitch h2 { font-size:clamp(32px,4vw,50px); line-height:1.05; font-weight:800; max-width:14ch; }
+  .pitch p { font-size:17px; opacity:.85; max-width:46ch; margin:0; }
+  .flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; max-width:620px; }
+  .flow div { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); border-radius:12px; padding:12px; font-size:13px; }
+  .flow b { display:block; font-family:Manrope,sans-serif; font-size:15px; margin-bottom:2px; color:#9ff0dc; }
+  .receipt { position:absolute; right:-30px; top:40px; width:210px; background:#fffdf7; color:#333; border-radius:6px; padding:18px 16px 26px; transform:rotate(8deg); box-shadow:0 24px 50px rgba(0,0,0,.35); font:12.5px/1.6 ui-monospace,Consolas,monospace; opacity:.95; }
+  .receipt hr { border:0; border-top:1px dashed #bbb; margin:8px 0; }
+  .receipt .t { display:flex; justify-content:space-between; font-weight:700; }
+  .receipt::after { content:""; position:absolute; left:0; right:0; bottom:-8px; height:10px; background:radial-gradient(circle at 6px 0,transparent 6px,#fffdf7 6.5px) 0 0/12px 10px repeat-x; }
+  .form-side { display:flex; align-items:center; justify-content:center; padding:clamp(24px,5vw,64px); }
+  .auth-card { width:100%; max-width:420px; }
+  .auth-card h3 { font-size:26px; margin-bottom:4px; }
+  .tabs { display:grid; grid-template-columns:1fr 1fr; background:#e7ebe6; border-radius:12px; padding:4px; margin:22px 0 6px; }
+  .tabs button { background:transparent; color:var(--mute); border-radius:9px; min-height:40px; }
+  .tabs button.on { background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  .auth-card form button[type=submit] { width:100%; margin-top:20px; }
+  @media (max-width:860px) { #auth { grid-template-columns:1fr; } .receipt { display:none; } .flow { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+  /* ===== app ===== */
+  #app { max-width:1440px; margin:0 auto; padding:20px clamp(14px,2.5vw,28px) 36px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .card h2 { font-size:17px; font-weight:700; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+
+  .kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.6fr) auto; gap:14px; margin-bottom:16px; align-items:stretch; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 18px; }
+  .kpi span { font-size:13px; color:var(--mute); font-weight:500; }
+  .kpi b { display:block; font:800 28px/1.15 Manrope,sans-serif; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .kpi.total { background:var(--deep); border-color:var(--deep); color:#fff; }
+  .kpi.total span { color:#b9d9d3; }
+  .kpi.warn b { color:var(--amber); }
+  .kpi.budget .top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .kpi.budget .pct { font:800 22px Manrope,sans-serif; color:var(--ink); }
+  .kpi.budget.over { border-color:#ffc7b8; background:#fffaf8; }
+  .kpi.budget.over .pct { color:var(--bad); }
+  .kpi .note { display:block; margin-top:8px; font-size:13.5px; font-weight:600; color:var(--ok); }
+  .kpi.budget.over .note { color:var(--bad); }
+  .bar { height:12px; background:#e8ece7; border-radius:99px; overflow:hidden; margin-top:10px; }
+  .bar > i { display:block; height:100%; background:var(--mint); border-radius:99px; transition:width .5s ease; }
+  .bar.over > i { background:var(--coral); }
+  .kpi.month { display:flex; flex-direction:column; justify-content:center; }
+  .kpi.month input { margin-top:6px; padding:8px 10px; }
+  .chip { display:inline-block; font:600 12px Inter,sans-serif; padding:3px 9px; border-radius:99px; background:var(--coral-l); color:var(--bad); margin-left:6px; vertical-align:middle; }
+  @media (max-width:1100px) { .kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } .kpi.budget { grid-column:span 2; } }
+  @media (max-width:640px) { .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .kpi.budget { grid-column:1 / -1; order:5; } .kpi b { font-size:24px; }
+    .brand small, .user .who { display:none; } }
+
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,380px); gap:16px; align-items:start; }
+  .col { display:grid; gap:16px; }
+  @media (max-width:980px) { .layout { grid-template-columns:1fr; } .col.side { order:-1; } }
+
+  .charts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:20px; }
+  .chart-box { position:relative; height:250px; }
+  .chart-title { font-size:13px; font-weight:600; color:var(--mute); margin-bottom:8px; }
+  @media (max-width:720px) { .charts { grid-template-columns:1fr; } }
+
+  /* upload */
+  .drop { display:block; border:2px dashed #bfd0cb; border-radius:14px; padding:18px; text-align:center; cursor:pointer; background:#f8faf7; transition:border-color .15s, background .15s; margin:0; }
+  .drop:hover, .drop.drag { border-color:var(--mint); background:var(--mint-l); }
+  .drop:has(input:focus-visible) { border-color:var(--mint); background:var(--mint-l); outline:3px solid #8fd9c9; outline-offset:2px; }
+  .drop input { position:absolute; width:1px; height:1px; opacity:0; }
+  .drop .ico { width:44px; height:44px; margin:0 auto 6px; border-radius:12px; background:var(--deep); display:grid; place-items:center; }
+  .drop strong { display:block; font-size:15px; color:var(--ink); }
+  .stage { display:grid; grid-template-columns:86px minmax(0,1fr); gap:14px; align-items:center; margin-top:12px; padding:12px; border:1px solid var(--line); border-radius:14px; background:#fbfcfa; }
+  .thumb { position:relative; width:86px; height:112px; border-radius:8px; overflow:hidden; background:#eee; box-shadow:0 4px 12px rgba(0,0,0,.12); }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .thumb .beam { display:none; position:absolute; left:0; right:0; height:34%; background:linear-gradient(180deg,rgba(43,179,154,0),rgba(43,179,154,.55) 85%,#2bb39a); border-bottom:2px solid #9ff0dc; animation:scan 1.4s ease-in-out infinite alternate; }
+  .thumb .tick { display:none; position:absolute; inset:0; background:rgba(29,138,111,.78); place-items:center; }
+  .stage.reading .beam { display:block; }
+  .stage.done .tick { display:grid; animation:pop .35s ease-out; }
+  .stage.uploading .thumb img { animation:lift 1s ease-in-out infinite alternate; }
+  @keyframes scan { from { top:-34%; } to { top:100%; } }
+  @keyframes pop { from { opacity:0; transform:scale(.6); } to { opacity:1; transform:scale(1); } }
+  @keyframes lift { from { transform:translateY(0); } to { transform:translateY(-6px); } }
+  .stage .fname { font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .stage .state { font-size:13px; color:var(--mute); margin-top:2px; min-height:20px; }
+  .pbar { height:8px; background:#e5eae5; border-radius:99px; overflow:hidden; margin-top:8px; }
+  .pbar i { display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--mint),#5fd3bc); border-radius:99px; transition:width .25s ease; }
+  .stage.reading .pbar i { width:100% !important; background:repeating-linear-gradient(45deg,var(--mint) 0 10px,#5fd3bc 10px 20px); background-size:28px 28px; animation:stripes .6s linear infinite; }
+  @keyframes stripes { to { background-position:28px 0; } }
+  #upload-btn { width:100%; margin-top:12px; }
+  .steps { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:2px; }
+  .steps li { display:grid; grid-template-columns:28px minmax(0,1fr); gap:10px; align-items:start; padding:7px 0; font-size:13.5px; color:var(--mute); }
+  .steps li i { width:24px; height:24px; border-radius:50%; border:2px solid #cdd6d2; display:grid; place-items:center; font:700 12px Inter,sans-serif; font-style:normal; color:var(--mute); background:#fff; }
+  .steps li b { display:block; color:var(--ink); font-weight:600; }
+  .steps li.active i { border-color:var(--mint); color:var(--mint); animation:pulse 1.1s ease-in-out infinite; }
+  .steps li.done i { background:var(--mint); border-color:var(--mint); color:#fff; }
+  .steps li.fail i { background:var(--coral); border-color:var(--coral); color:#fff; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px rgba(43,179,154,.18); } }
+  @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+
+  /* budget */
+  .row { display:flex; gap:10px; align-items:flex-end; }
+  .row > div { flex:1; }
+  .row > button { flex:0 0 auto; }
+  .bstatus { margin-top:12px; padding:12px 14px; border-radius:12px; font-size:14px; background:var(--mint-l); color:#135f4e; }
+  .bstatus b { font-family:Manrope,sans-serif; font-size:18px; display:block; }
+  .bstatus.over { background:var(--coral-l); color:#9c2e15; }
+  .confirm { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13.5px; }
+  .confirm button { min-height:34px; padding:6px 12px; font-size:13px; }
+
+  /* expenses: layout follows the card's own width (container queries), so the
+     table also turns into compact rows when the side column squeezes it */
+  .exp { container:exp / inline-size; }
+  .tools { display:grid; grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:10px; }
+  .tools input, .tools select { padding:9px 11px; font-size:14px; }
+  .tools2 { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px; font-size:13.5px; color:var(--mute); }
+  .check { display:inline-flex; align-items:center; gap:8px; margin:0; color:var(--ink); font-size:13.5px; cursor:pointer; }
+  .check input { width:18px; height:18px; padding:0; }
+  @container exp (max-width:700px) { .tools { grid-template-columns:repeat(3,minmax(0,1fr)); } .tools .search { grid-column:1 / -1; } }
+  @container exp (max-width:440px) { .tools { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .tbl-wrap { overflow-x:auto; margin:0 -4px; }
+  table { width:100%; border-collapse:collapse; font-size:14.5px; }
+  th { text-align:left; font-size:12.5px; color:var(--mute); font-weight:600; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.sort { cursor:pointer; user-select:none; }
+  th.sort:hover { color:var(--ink); }
+  th.sort:focus-visible { outline:3px solid #8fd9c9; outline-offset:-3px; border-radius:6px; color:var(--ink); }
+  th.sort .arr { display:inline-block; width:12px; color:var(--mint); }
+  td { padding:11px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  tbody tr:hover { background:#f8faf7; }
+  tr.editing, tr.editing:hover { background:var(--mint-l); }
+  tr.deleting, tr.deleting:hover { background:var(--coral-l); }
+  tr.flash { animation:flash 1.6s ease-out; }
+  @keyframes flash { from { background:#c9f1e6; } to { background:transparent; } }
+  td.amt { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
+  td.date { white-space:nowrap; color:var(--mute); font-variant-numeric:tabular-nums; }
+  td.act { text-align:right; white-space:nowrap; }
+  .vendor { font-weight:600; }
+  .pill { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; padding:3px 10px; border-radius:99px; background:#eef1ee; white-space:nowrap; }
+  .pill::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--c,#999); }
+  .pill.review { background:var(--amber-l); color:var(--amber); margin-left:6px; }
+  .pill.review::before { display:none; }
+  .q { display:grid; grid-template-columns:54px auto; gap:2px 8px; align-items:center; white-space:nowrap; }
+  .q .qb { height:6px; background:#e5eae5; border-radius:99px; overflow:hidden; }
+  .q .qb i { display:block; height:100%; border-radius:99px; }
+  .q b { font-size:13px; font-variant-numeric:tabular-nums; }
+  .q small { grid-column:1 / -1; font-size:12px; font-weight:600; }
+  .q.good i { background:var(--mint); } .q.good small { color:var(--ok); }
+  .q.fair i { background:#e0a100; } .q.fair small { color:var(--amber); }
+  .q.low i { background:var(--coral); } .q.low small { color:var(--bad); }
+  .q.checked i { background:#a9bab5; } .q.checked small { color:var(--ok); }
+  .ib { background:transparent; color:var(--mute); border:1.5px solid var(--line); width:36px; min-height:36px; padding:0; border-radius:9px; display:inline-grid; place-items:center; margin-left:4px; }
+  .ib:hover { background:#eef2ef; color:var(--ink); }
+  .ib.del:hover { background:var(--coral-l); color:var(--bad); border-color:#ffc7b8; }
+  .ib.save { background:var(--deep); border-color:var(--deep); color:#fff; }
+  td input, td select { padding:7px 9px; font-size:14px; border-radius:8px; }
+  td input.amt-in { text-align:right; width:110px; }
+  .empty { text-align:center; padding:34px 10px; color:var(--mute); }
+  .empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:2px; }
+  .rowmsg { font-size:13px; color:var(--bad); margin-top:6px; }
+  @container exp (max-width:700px) {
+    thead { display:none; }
+    tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; padding:12px 4px; border-bottom:1px solid var(--line); }
+    td { border:0; padding:0; }
+    td.vend { grid-column:1; grid-row:1; }
+    td.date { grid-column:1; grid-row:2; font-size:13px; }
+    td.cat { grid-column:1; grid-row:3; }
+    td.qual { grid-column:1; grid-row:4; }
+    td.amt { grid-column:2; grid-row:1; }
+    td.act { grid-column:2; grid-row:2 / span 3; align-self:end; }
+    td input.amt-in { width:96px; }
+  }
+
+  /* ===================== motion layer ===================== */
+  @keyframes rise   { from { opacity:0; transform:translateY(18px); } }
+  @keyframes wordUp { from { transform:translateY(110%); } }
+  @keyframes rowIn  { from { opacity:0; transform:translateY(8px); } }
+
+  /* login: 3D scene behind the pitch text */
+  .pitch { isolation:isolate; }
+  #scene-auth { position:absolute; inset:0; width:100%; height:100%; z-index:0; opacity:0; transition:opacity 1.4s ease; }
+  #scene-auth.ready { opacity:1; }
+  .pitch::before { content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:linear-gradient(90deg, rgba(9,44,46,.94) 0, rgba(9,44,46,.84) 460px, rgba(9,44,46,0) 700px); }
+  .pitch > h2, .pitch > p, .pitch > .flow { position:relative; z-index:2; }
+  .pitch > p { max-width:40ch; }
+  .pitch .flow { grid-template-columns:repeat(2,minmax(0,1fr)); max-width:440px; }
+  html.has3d .receipt { display:none; }
+  .pitch h2 .w { display:inline-block; overflow:hidden; vertical-align:bottom; padding-bottom:.06em; }
+  .pitch h2 .w > span { display:inline-block; animation:wordUp .9s cubic-bezier(.2,.8,.2,1) backwards; animation-delay:calc(var(--i) * 70ms + .15s); }
+  .pitch > p { animation:rise .8s .45s cubic-bezier(.2,.7,.2,1) backwards; }
+  .flow > div { position:relative; overflow:hidden; backdrop-filter:blur(6px); transition:transform .2s ease-out, background .2s;
+    animation:rise .7s cubic-bezier(.2,.7,.2,1) backwards; animation-delay:calc(.6s + var(--i) * 90ms); }
+  .flow > div:hover { background:rgba(255,255,255,.14); }
+  .flow > div::after { content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .25s;
+    background:radial-gradient(160px circle at var(--mx,50%) var(--my,50%), rgba(159,240,220,.28), transparent 65%); }
+  .flow > div.tilting::after { opacity:1; }
+  .auth-card { animation:rise .8s .25s cubic-bezier(.2,.7,.2,1) backwards; }
+  @media (max-width:860px) { .pitch::before { background:rgba(9,44,46,.7); } .pitch .flow { max-width:none; } }
+
+  /* app: dark 3D wave band that the dashboard sits on */
+  .band { position:relative; height:290px; background:linear-gradient(180deg,#0c3b3d 0%,#0e4747 55%,#115756 100%); overflow:hidden; }
+  .band canvas { position:absolute; inset:0; width:100%; height:100%; opacity:0; transition:opacity 1.4s ease; }
+  .band canvas.ready { opacity:1; }
+  #app { position:relative; z-index:1; margin:-290px auto 0; }
+  .hello { color:#fff; margin:8px 2px 20px; }
+  .hello h2 { font-size:clamp(24px,3vw,32px); font-weight:800; }
+  .hello p { margin:4px 0 0; color:#a9ddd2; font-size:15px; }
+  .kpi { position:relative; overflow:hidden; box-shadow:0 10px 30px rgba(6,36,38,.14); transition:transform .18s ease-out, box-shadow .25s; }
+  .kpi.tilting { box-shadow:0 18px 40px rgba(6,36,38,.22); }
+  .kpi::after { content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .25s;
+    background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%), rgba(43,179,154,.14), transparent 60%); }
+  .kpi.tilting::after { opacity:1; }
+  .kpi.total { background:linear-gradient(135deg,#2bb39a 0%,#137267 100%); border-color:transparent; box-shadow:0 14px 34px rgba(19,114,103,.4); }
+  .kpi.total span { color:#dcfff6; }
+  .kpi.total::after { background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.3), transparent 60%); }
+  .card { background:radial-gradient(560px circle at var(--mx,-900px) var(--my,-900px), rgba(43,179,154,.07), transparent 45%), var(--card);
+    box-shadow:0 1px 2px rgba(0,0,0,.03), 0 10px 30px rgba(12,59,61,.06); transition:border-color .25s; }
+  .card:hover { border-color:#cfe3dc; }
+  .drop { transition:border-color .15s, background .15s, transform .18s ease-out; }
+  button.accent:hover { box-shadow:0 10px 24px rgba(255,107,74,.35); }
+  #app.enter .hello, #app.enter .kpi, #app.enter .card { animation:rise .75s cubic-bezier(.2,.7,.2,1) backwards; animation-delay:calc(var(--i,0) * 70ms); }
+  tr.rise:not(.flash) { animation:rowIn .45s cubic-bezier(.2,.7,.2,1) backwards; animation-delay:calc(var(--r) * 35ms); }
+
+  /* custom cursor (mouse only, off for reduced motion) */
+  html.cursor-on, html.cursor-on * { cursor:none !important; }
+  html.cursor-on input:not([type=checkbox]):not([type=file]), html.cursor-on textarea { cursor:text !important; }
+  .cur-dot, .cur-ring, .cur-trail { position:fixed; left:0; top:0; pointer-events:none; z-index:9999; opacity:0; transition:opacity .25s; will-change:transform; }
+  html.cursor-show .cur-dot, html.cursor-show .cur-ring { opacity:1; }
+  html.cursor-show .cur-trail { opacity:var(--o); }
+  .cur-dot { width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; background:var(--coral); box-shadow:0 0 10px rgba(255,107,74,.6); }
+  .cur-ring { width:38px; height:38px; margin:-19px 0 0 -19px; }
+  .cur-ring i { position:absolute; inset:0; border-radius:50%; border:1.5px solid var(--mint); transition:transform .3s cubic-bezier(.2,.8,.2,1), background .25s, border-color .25s; }
+  .cur-ring.hover i { transform:scale(1.6); background:rgba(43,179,154,.14); border-color:rgba(43,179,154,.6); }
+  .cur-ring.down i { transform:scale(.7); }
+  .cur-ring.hover.down i { transform:scale(1.3); }
+  html.cursor-show .cur-ring.text, html.cursor-show .cur-dot.text, html.cursor-show .cur-trail.text { opacity:0; }
+  .cur-trail { border-radius:50%; background:var(--mint); }
+  .burst { position:fixed; left:0; top:0; border-radius:50%; pointer-events:none; z-index:9998; }
+
+  /* custom dropdowns (the real <select> stays underneath, hidden) */
+  .sel { position:relative; }
+  .sel-native { position:absolute; left:0; bottom:0; width:1px; height:1px; opacity:0; pointer-events:none; }
+  button.sel-btn { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; background:#fff; color:var(--ink);
+    border:1.5px solid var(--line); border-radius:10px; padding:9px 12px; min-height:40px; font:500 14px Inter,sans-serif; text-align:left;
+    transition:border-color .15s, box-shadow .2s, background .15s; }
+  button.sel-btn:hover { background:#fbfdfc; border-color:#a9d9cc; }
+  .sel.open button.sel-btn { border-color:var(--mint); box-shadow:0 0 0 4px rgba(43,179,154,.15); }
+  .sel-btn .sel-val { display:flex; align-items:center; gap:8px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .sel-btn svg { flex:0 0 auto; color:var(--mute); transition:transform .25s cubic-bezier(.2,.8,.2,1), color .2s; }
+  .sel.open .sel-btn svg { transform:rotate(180deg); color:var(--mint); }
+  .sel-val .t { overflow:hidden; text-overflow:ellipsis; }
+  .sel-dot { width:9px; height:9px; border-radius:50%; background:var(--c); flex:0 0 auto; }
+  td .sel button.sel-btn { padding:7px 9px; min-height:36px; border-radius:8px; }
+  .sel-menu { position:fixed; z-index:9000; margin:0; padding:6px; list-style:none; background:#fff; border:1px solid var(--line); border-radius:14px;
+    box-shadow:0 18px 44px rgba(8,40,42,.18), 0 2px 6px rgba(8,40,42,.06); max-height:min(400px, 70vh); overflow:auto; scrollbar-width:thin;
+    transform-origin:top center; animation:menuIn .2s cubic-bezier(.2,.8,.2,1); }
+  .sel-menu.up { transform-origin:bottom center; }
+  .sel-menu.closing { animation:menuOut .14s ease-in forwards; pointer-events:none; }
+  @keyframes menuIn { from { opacity:0; transform:translateY(-6px) scale(.97); } }
+  @keyframes menuOut { to { opacity:0; transform:translateY(-4px) scale(.98); } }
+  @keyframes optIn { from { opacity:0; transform:translateY(4px); } }
+  .sel-menu li { display:flex; align-items:center; gap:9px; padding:9px 10px; border-radius:9px; font-size:14px; color:var(--ink); white-space:nowrap; cursor:pointer;
+    transition:background .12s; animation:optIn .22s cubic-bezier(.2,.7,.2,1) backwards; animation-delay:calc(var(--k) * 16ms); }
+  .sel-menu li span { flex:1; }
+  .sel-menu li svg { color:var(--mint); flex:0 0 auto; }
+  .sel-menu li.on { background:var(--mint-l); }
+  .sel-menu li[aria-selected=true] { font-weight:600; color:var(--deep); }
+</style>
+</head>
+<body>
+
+<div id="setup-warning" class="hidden"></div>
+
+<header>
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#2bb39a"/><path d="M10 7h14v20l-2.3-1.6L19.4 27l-2.4-1.6L14.6 27l-2.3-1.6L10 27z" fill="#fff"/><path d="M13 12h8M13 15.5h8M13 19h5" stroke="#0c3b3d" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <div><h1>SmartReceipt</h1><small>Serverless expense tracker on AWS</small></div>
+  </div>
+  <div class="user"><span class="who" id="who"></span><button class="ghost hidden" id="logout">Log out</button></div>
+</header>
+
+<!-- ===================== LOGIN / SIGN-UP ===================== -->
+<section id="auth">
+  <div class="pitch">
+    <canvas id="scene-auth" aria-hidden="true"></canvas>
+    <div class="receipt" aria-hidden="true">
+      <div style="text-align:center;font-weight:700">BISMILLAH BIRYANI</div>
+      <div style="text-align:center">16-12-2026</div><hr>
+      <div class="t" style="font-weight:400"><span>Chicken biryani</span><span>520</span></div>
+      <div class="t" style="font-weight:400"><span>Raita</span><span>80</span></div>
+      <div class="t" style="font-weight:400"><span>Cold drink</span><span>256</span></div><hr>
+      <div class="t"><span>TOTAL</span><span>856</span></div>
+    </div>
+    <h2>Snap a receipt. AWS does the rest.</h2>
+    <p>Upload a photo and the cloud reads the shop, date and total, files it under a category, and emails you when you pass your monthly budget.</p>
+    <div class="flow">
+      <div style="--i:0"><b>Upload</b>Photo goes to a private S3 bucket</div>
+      <div style="--i:1"><b>Read</b>Lambda asks AWS AI to read the text</div>
+      <div style="--i:2"><b>Save</b>Expense stored in DynamoDB</div>
+      <div style="--i:3"><b>Alert</b>SNS emails you if over budget</div>
+    </div>
+  </div>
+
+  <div class="form-side">
+    <div class="auth-card">
+      <h3>Welcome</h3>
+      <div class="small">Log in or create an account to track your spending.</div>
+      <div class="tabs">
+        <button id="tab-login" class="on" type="button">Log in</button>
+        <button id="tab-signup" type="button">Sign up</button>
+      </div>
+
+      <form id="form-login">
+        <label for="login-email">Email</label><input type="email" id="login-email" required autocomplete="username">
+        <label for="login-pass">Password</label><input type="password" id="login-pass" required autocomplete="current-password">
+        <button type="submit">Log in</button>
+      </form>
+
+      <form id="form-signup" class="hidden">
+        <label for="su-email">Email</label><input type="email" id="su-email" required autocomplete="username">
+        <label for="su-pass">Password</label>
+        <input type="password" id="su-pass" required minlength="8" autocomplete="new-password">
+        <div class="small" style="margin-top:6px">8+ characters with upper and lower case letters and a number.</div>
+        <button type="submit">Create account</button>
+      </form>
+
+      <form id="form-confirm" class="hidden">
+        <p class="small" style="margin-top:18px">We emailed a 6-digit code to <b id="confirm-email"></b>.</p>
+        <label for="confirm-code">Confirmation code</label><input type="text" id="confirm-code" required inputmode="numeric" autocomplete="one-time-code">
+        <button type="submit">Confirm</button>
+      </form>
+      <div class="msg" id="auth-msg"></div>
+      <div class="small" style="margin-top:18px">Secured by Amazon Cognito. Your password never reaches our code.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ APP ============================ -->
+<div id="band" class="band hidden" aria-hidden="true"><canvas id="scene-app"></canvas></div>
+<div id="app" class="hidden">
+
+  <div class="hello"><h2 id="hello-greet">Hello</h2><p id="hello-sub">Here's where your money went this month.</p></div>
+
+  <div class="kpis">
+    <div class="kpi total"><span>Total spent</span><b id="st-total">0</b></div>
+    <div class="kpi"><span>Receipts</span><b id="st-count">0</b></div>
+    <div class="kpi" id="kpi-review"><span>Needs review</span><b id="st-review">0</b></div>
+    <div class="kpi budget" id="kpi-budget">
+      <div class="top"><span id="st-budget-label">Budget not set</span><span class="pct" id="st-pct"></span></div>
+      <div class="bar" id="st-bar"><i style="width:0%"></i></div>
+      <span class="note" id="st-note"></span>
+    </div>
+    <div class="kpi month"><span>Month</span><input type="month" id="month" aria-label="Month"></div>
+  </div>
+
+  <div class="layout">
+    <div class="col">
+      <section class="card">
+        <div class="head"><h2>Spending overview</h2></div>
+        <div class="charts">
+          <div><div class="chart-title">By category</div><div class="chart-box"><canvas id="chart-cat"></canvas></div></div>
+          <div><div class="chart-title">Last 6 months</div><div class="chart-box"><canvas id="chart-trend"></canvas></div></div>
+        </div>
+      </section>
+
+      <section class="card exp">
+        <div class="head"><h2>Recent expenses</h2><button class="ghost" id="refresh">Refresh</button></div>
+        <div class="tools">
+          <input class="search" type="search" id="f-search" placeholder="Search shop name" aria-label="Search shop name">
+          <select id="f-cat" aria-label="Category filter"></select>
+          <select id="f-scope" aria-label="Which expenses">
+            <option value="month">Selected month</option>
+            <option value="all">All recent</option>
+          </select>
+          <select id="f-sort" aria-label="Sort by">
+            <option value="date-desc">Newest first</option>
+            <option value="date-asc">Oldest first</option>
+            <option value="amount-desc">Amount: high to low</option>
+            <option value="amount-asc">Amount: low to high</option>
+            <option value="vendor-asc">Shop: A to Z</option>
+            <option value="vendor-desc">Shop: Z to A</option>
+            <option value="category-asc">Category: A to Z</option>
+            <option value="conf-asc">Read quality: lowest first</option>
+            <option value="conf-desc">Read quality: highest first</option>
+            <option value="review-desc">Needs review first</option>
+          </select>
+        </div>
+        <div class="tools2">
+          <label class="check"><input type="checkbox" id="f-review"> Needs review only</label>
+          <span id="list-sum"></span>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th class="sort" data-k="date">Date <span class="arr"></span></th>
+              <th class="sort" data-k="vendor">Shop <span class="arr"></span></th>
+              <th class="sort" data-k="category">Category <span class="arr"></span></th>
+              <th class="sort" data-k="conf">Read quality <span class="arr"></span></th>
+              <th class="sort" data-k="amount" style="text-align:right">Amount <span class="arr"></span></th>
+              <th></th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty"><b>No expenses yet</b>Upload a receipt and it appears here within a few seconds.</div>
+      </section>
+    </div>
+
+    <div class="col side">
+      <section class="card">
+        <div class="head" style="margin-bottom:12px"><h2>Upload a receipt</h2></div>
+        <label class="drop" id="drop" for="file">
+          <input type="file" id="file" accept="image/jpeg,image/png">
+          <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div>
+          <strong>Choose a photo or drop it here</strong>
+          <span class="small">JPEG or PNG, up to 5 MB. Flat, well-lit receipts work best.</span>
+        </label>
+        <div class="stage hidden" id="stage">
+          <div class="thumb"><img id="preview-img" alt="Selected receipt"><div class="beam"></div>
+            <div class="tick"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div></div>
+          <div><div class="fname" id="preview-name"></div><div class="state" id="stage-state">Ready to upload</div><div class="pbar"><i id="pbar"></i></div></div>
+        </div>
+        <button id="upload-btn" class="accent">Upload and read receipt</button>
+        <ol class="steps" id="steps">
+          <li data-s="1"><i>1</i><span><b>Get a secure upload link</b>API Gateway checks your token, Lambda signs a 5-minute S3 link</span></li>
+          <li data-s="2"><i>2</i><span><b>Upload straight to S3</b>The photo goes into the private receipts bucket</span></li>
+          <li data-s="3"><i>3</i><span><b>AWS reads and saves it</b>S3 starts Lambda, which reads the text and saves to DynamoDB</span></li>
+        </ol>
+        <div class="msg" id="upload-msg"></div>
+      </section>
+
+      <section class="card">
+        <div class="head" style="margin-bottom:4px"><h2>Monthly budget</h2></div>
+        <div class="row">
+          <div><label for="budget-input">Limit (any currency)</label><input type="number" id="budget-input" min="1" step="1" placeholder="e.g. 8000"></div>
+          <button id="budget-btn">Save</button>
+        </div>
+        <div class="bstatus hidden" id="bstatus"></div>
+        <div class="msg" id="budget-msg"></div>
+        <div id="reset-wrap" class="hidden">
+          <button class="link" id="reset-btn" type="button">Remove budget</button>
+          <div class="confirm hidden" id="reset-confirm">Remove your monthly budget? <button class="danger" id="reset-yes" type="button">Remove</button><button class="ghost" id="reset-no" type="button">Keep</button></div>
+        </div>
+        <div class="small" style="margin-top:6px">Go over this in a month and SNS emails you an alert.</div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+//  MOTION EFFECTS: custom cursor, click bursts, card tilt, magnetic
+//  buttons, entrance animation. Mouse only, and off for reduced motion.
+// =====================================================================
+(function motionFx() {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fine = matchMedia("(pointer: fine)").matches;
+  const COLORS = ["#2bb39a", "#ff6b4a", "#f2c14e", "#9ff0dc"];
+
+  // headline words rise in one by one
+  const h = document.querySelector(".pitch h2");
+  if (h && !reduce) h.innerHTML = h.textContent.split(" ")
+    .map((w, i) => `<span class="w"><span style="--i:${i}">${w}</span></span>`).join(" ");
+
+  // particle burst: used on every click and as confetti after an upload
+  window.burst = function (x, y, n = 10, dist = 46) {
+    if (reduce) return;
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement("i"), size = 4 + Math.random() * 5;
+      s.className = "burst";
+      Object.assign(s.style, { width: size + "px", height: size + "px", margin: -size / 2 + "px 0 0 " + -size / 2 + "px", background: COLORS[i % COLORS.length] });
+      document.body.appendChild(s);
+      const a = Math.random() * Math.PI * 2, d = dist * (0.45 + Math.random() * 0.75);
+      s.animate([
+        { transform: `translate(${x}px,${y}px) scale(1)`, opacity: 1 },
+        { transform: `translate(${x + Math.cos(a) * d}px,${y + Math.sin(a) * d + d * 0.25}px) scale(0)`, opacity: 0 }
+      ], { duration: 520 + Math.random() * 380, easing: "cubic-bezier(.2,.8,.2,1)" }).onfinish = () => s.remove();
+    }
+  };
+
+  // dashboard cards rise in, one after another
+  window.playEnter = function (root) {
+    if (reduce) return;
+    root.querySelectorAll(".hello, .kpi, .card").forEach((n, i) => n.style.setProperty("--i", i));
+    root.classList.remove("enter"); void root.offsetWidth; root.classList.add("enter");
+    clearTimeout(root._enterT); root._enterT = setTimeout(() => root.classList.remove("enter"), 1800);
+  };
+
+  if (reduce) return;
+  addEventListener("pointerdown", e => { if (e.button === 0) window.burst(e.clientX, e.clientY); }, { passive: true });
+  if (!fine) return;
+
+  // ---- custom cursor: dot, lagging ring and a short trail
+  const html = document.documentElement;
+  html.classList.add("cursor-on");
+  const ring = document.createElement("div"), dot = document.createElement("div");
+  ring.className = "cur-ring"; ring.innerHTML = "<i></i>"; dot.className = "cur-dot";
+  const trail = Array.from({ length: 5 }, (_, i) => {
+    const t = document.createElement("div"), s = 6 - i;
+    t.className = "cur-trail";
+    Object.assign(t.style, { width: s + "px", height: s + "px", margin: -s / 2 + "px 0 0 " + -s / 2 + "px" });
+    t.style.setProperty("--o", (0.45 - i * 0.08).toFixed(2));
+    return { el: t, x: -99, y: -99 };
+  });
+  document.body.append(...trail.map(t => t.el), ring, dot);
+
+  const HOVER = "a, button, select, label.drop, th.sort, label.check, input[type=checkbox], [role=option], [data-cursor=hover]";
+  const TEXT = "input:not([type=checkbox]):not([type=file]), textarea";
+  let x = -99, y = -99, rx = -99, ry = -99, last = performance.now();
+  addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse") return;
+    x = e.clientX; y = e.clientY;
+    if (!html.classList.contains("cursor-show")) { rx = x; ry = y; trail.forEach(t => { t.x = x; t.y = y; }); html.classList.add("cursor-show"); }
+    const t = e.target instanceof Element ? e.target : null;
+    const txt = !!t?.closest(TEXT);
+    ring.classList.toggle("hover", !txt && !!t?.closest(HOVER));
+    [ring, dot, ...trail.map(t => t.el)].forEach(n => n.classList.toggle("text", txt));
+  }, { passive: true });
+  document.addEventListener("mouseleave", () => html.classList.remove("cursor-show"));
+  addEventListener("pointerdown", () => ring.classList.add("down"));
+  addEventListener("pointerup", () => ring.classList.remove("down"));
+  (function loop(now) {
+    const k = 1 - Math.pow(0.0008, Math.min(0.05, (now - last) / 1000)); last = now;   // frame-rate independent easing
+    rx += (x - rx) * k; ry += (y - ry) * k;
+    dot.style.transform = `translate(${x}px,${y}px)`;
+    ring.style.transform = `translate(${rx}px,${ry}px)`;
+    let px = x, py = y;
+    trail.forEach(t => { t.x += (px - t.x) * k * 1.4; t.y += (py - t.y) * k * 1.4; t.el.style.transform = `translate(${t.x}px,${t.y}px)`; px = t.x; py = t.y; });
+    requestAnimationFrame(loop);
+  })(last);
+
+  // ---- 3D tilt with a light glare, spotlight on cards, magnetic buttons
+  const TILT = ".kpi, .drop, .flow > div";
+  const MAG = "button.accent, header button.ghost, .auth-card form button[type=submit], #budget-btn, #refresh";
+  let tiltEl = null, magEl = null;
+  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+  addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse" || !(e.target instanceof Element)) return;
+    const t = e.target.closest(TILT);
+    if (t !== tiltEl && tiltEl) { tiltEl.style.transform = ""; tiltEl.classList.remove("tilting"); }
+    tiltEl = t;
+    if (t) {
+      const r = t.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
+      const k = t.matches(".drop") ? 4 : 7;
+      t.classList.add("tilting");
+      t.style.setProperty("--mx", (px + 0.5) * 100 + "%"); t.style.setProperty("--my", (py + 0.5) * 100 + "%");
+      t.style.transform = `perspective(700px) rotateX(${(-py * k).toFixed(2)}deg) rotateY(${(px * k).toFixed(2)}deg) translateY(-3px)`;
+    }
+    const c = e.target.closest(".card");
+    if (c) { const r = c.getBoundingClientRect(); c.style.setProperty("--mx", e.clientX - r.left + "px"); c.style.setProperty("--my", e.clientY - r.top + "px"); }
+    const m = e.target.closest(MAG);
+    if (m !== magEl && magEl) magEl.style.transform = "";
+    magEl = m;
+    if (m && !m.disabled) {
+      const r = m.getBoundingClientRect();
+      m.style.transform = `translate(${clamp((e.clientX - r.left - r.width / 2) * 0.2, 8)}px,${clamp((e.clientY - r.top - r.height / 2) * 0.3, 5)}px)`;
+    }
+  }, { passive: true });
+})();
+</script>
+
+<script>
+// =====================================================================
+//  CONFIG  -  EDIT THESE THREE VALUES AFTER YOU CREATE THE AWS RESOURCES
+// =====================================================================
+const REGION    = "us-east-1";
+const CLIENT_ID = "43l5gias89m6ajt0gpoqv7epfe";
+const API_URL   = "https://zcsj9wblpg.execute-api.us-east-1.amazonaws.com";   // no trailing slash
+// =====================================================================
+
+const CATEGORIES = ["Food","Groceries","Transport","Shopping","Bills","Health","Entertainment","Other"];
+const CAT_COLORS = { Food:"#ff6b4a", Groceries:"#2bb39a", Transport:"#3d7be0", Shopping:"#b05ad8",
+                     Bills:"#e0a100", Health:"#e0457b", Entertainment:"#14a5c4", Other:"#8a9696" };
+const ICON = {
+  edit: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
+  del:  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  ok:   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  no:   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+};
+const $ = id => document.getElementById(id);
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const COGNITO = `https://cognito-idp.${REGION}.amazonaws.com/`;
+let session = null;          // { idToken, refreshToken, email }
+let catChart = null, trendChart = null;
+
+// ---------------------------------------------------------------- setup check
+if (CLIENT_ID.startsWith("PASTE") || API_URL.startsWith("PASTE")) {
+  const w = $("setup-warning");
+  w.textContent = "Setup needed: open index.html and set CLIENT_ID and API_URL at the top of the script.";
+  w.classList.remove("hidden");
+}
+
+// ---------------------------------------------------------------- Cognito
+async function cognito(target, payload) {
+  const res = await fetch(COGNITO, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AWSCognitoIdentityProviderService." + target },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.__type || "Request failed");
+  return data;
+}
+
+function saveSession(s) { session = s; sessionStorage.setItem("sr_session", JSON.stringify(s)); }
+function loadSession() { try { return JSON.parse(sessionStorage.getItem("sr_session")); } catch { return null; } }
+function decodeJwt(t) { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); }
+
+async function login(email, password) {
+  const r = await cognito("InitiateAuth", {
+    AuthFlow: "USER_PASSWORD_AUTH", ClientId: CLIENT_ID,
+    AuthParameters: { USERNAME: email, PASSWORD: password }
+  });
+  if (!r.AuthenticationResult) throw new Error("Unexpected login challenge: " + (r.ChallengeName || "unknown"));
+  saveSession({ idToken: r.AuthenticationResult.IdToken, refreshToken: r.AuthenticationResult.RefreshToken, email });
+}
+
+// ---------------------------------------------------------------- API helper
+async function api(method, path, body) {
+  const res = await fetch(API_URL + path, {
+    method,
+    headers: { "Content-Type": "application/json", "Authorization": session.idToken },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (res.status === 401) { logout(); throw new Error("Session expired. Please log in again."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.message || ("Request failed (" + res.status + ")"));
+  return data;
+}
+
+// ---------------------------------------------------------------- UI helpers
+function say(id, text, kind) { const el = $(id); el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : ""); }
+function money(n) { return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function thisMonth() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+function step(n, state) {            // upload progress: state = "active" | "done" | "fail" | ""
+  document.querySelectorAll("#steps li").forEach(li => {
+    const s = Number(li.dataset.s);
+    if (n === 0) li.className = "";
+    else if (s < n) li.className = "done";
+    else if (s === n) li.className = state;
+    else li.className = "";
+  });
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+function monthName(m) {
+  const [y, mo] = String(m).split("-").map(Number);
+  return y && mo ? new Date(y, mo - 1, 1).toLocaleString(undefined, { month: "long", year: "numeric" }) : "this month";
+}
+// animate a number from its last value to the new one
+function countTo(el, to, fmt) {
+  to = Number(to) || 0;
+  const from = el._v ?? 0; el._v = to;
+  cancelAnimationFrame(el._raf);
+  if (REDUCE || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 900;
+  const tick = now => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(k < 1 ? Math.round(from + (to - from) * e) : to);
+    if (k < 1) el._raf = requestAnimationFrame(tick);
+  };
+  el._raf = requestAnimationFrame(tick);
+}
+
+function showApp() {
+  $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("band").classList.remove("hidden");
+  $("logout").classList.remove("hidden"); $("who").textContent = session.email;
+  if (!$("month").value) $("month").value = thisMonth();
+  $("hello-greet").textContent = greeting();
+  window.playEnter?.($("app"));
+  refreshAll();
+}
+function logout() {
+  session = null; sessionStorage.removeItem("sr_session");
+  $("auth").classList.remove("hidden"); $("app").classList.add("hidden"); $("band").classList.add("hidden");
+  $("logout").classList.add("hidden"); $("who").textContent = "";
+}
+
+// ---------------------------------------------------------------- auth forms
+function authTab(which) {
+  $("tab-login").classList.toggle("on", which === "login"); $("tab-signup").classList.toggle("on", which === "signup");
+  $("form-login").classList.toggle("hidden", which !== "login"); $("form-signup").classList.toggle("hidden", which !== "signup");
+  $("form-confirm").classList.add("hidden"); say("auth-msg", "");
+}
+$("tab-login").onclick = () => authTab("login");
+$("tab-signup").onclick = () => authTab("signup");
+
+$("form-login").onsubmit = async e => {
+  e.preventDefault(); say("auth-msg", "Logging in...");
+  try { await login($("login-email").value.trim(), $("login-pass").value); say("auth-msg", ""); showApp(); }
+  catch (err) { say("auth-msg", err.message, "err"); }
+};
+
+let pendingEmail = "", pendingPass = "";
+$("form-signup").onsubmit = async e => {
+  e.preventDefault(); say("auth-msg", "Creating account...");
+  pendingEmail = $("su-email").value.trim(); pendingPass = $("su-pass").value;
+  try {
+    await cognito("SignUp", { ClientId: CLIENT_ID, Username: pendingEmail, Password: pendingPass,
+      UserAttributes: [{ Name: "email", Value: pendingEmail }] });
+    $("form-signup").classList.add("hidden"); $("form-confirm").classList.remove("hidden");
+    $("confirm-email").textContent = pendingEmail; say("auth-msg", "");
+  } catch (err) { say("auth-msg", err.message, "err"); }
+};
+
+$("form-confirm").onsubmit = async e => {
+  e.preventDefault(); say("auth-msg", "Confirming...");
+  try {
+    await cognito("ConfirmSignUp", { ClientId: CLIENT_ID, Username: pendingEmail, ConfirmationCode: $("confirm-code").value.trim() });
+    await login(pendingEmail, pendingPass); say("auth-msg", ""); showApp();
+  } catch (err) { say("auth-msg", err.message, "err"); }
+};
+$("logout").onclick = logout;
+
+// ---------------------------------------------------------------- expenses list
+let knownIds = new Set();
+let allExpenses = [];
+let editingId = null, deletingId = null, flashId = null;
+let lastIds = [];            // row order of the last render, to decide when rows animate in
+const view = { sort: "date-desc" };
+
+$("f-cat").innerHTML = '<option value="">All categories</option>' + CATEGORIES.map(c => `<option>${c}</option>`).join("");
+
+// ---------------------------------------------------------------- custom dropdowns
+// Wraps a native <select> with a styled button and an animated option list.
+// The select stays in the page: its value and "change" events still drive the code.
+const CHEVRON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const SELECT_VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+let openSel = null;
+function enhanceSelect(sel) {
+  if (sel._fancy) return;
+  sel._fancy = true;
+  const wrap = document.createElement("div"); wrap.className = "sel";
+  sel.replaceWith(wrap); wrap.appendChild(sel);
+  sel.classList.add("sel-native"); sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true");
+  const label = sel.getAttribute("aria-label") || "";
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "sel-btn";
+  btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false");
+  btn.innerHTML = `<span class="sel-val"></span>${CHEVRON}`;
+  wrap.appendChild(btn);
+
+  const dotFor = t => CAT_COLORS[t] ? `<i class="sel-dot" style="--c:${CAT_COLORS[t]}"></i>` : "";
+  const paint = () => {
+    const o = sel.options[sel.selectedIndex];
+    btn.querySelector(".sel-val").innerHTML = o ? dotFor(o.text) + `<span class="t">${esc(o.text)}</span>` : "";
+    btn.setAttribute("aria-label", label + ": " + (o ? o.text : ""));
+  };
+  // code that sets sel.value (sorting by a column header, for example) also updates the button
+  Object.defineProperty(sel, "value", { configurable: true,
+    get() { return SELECT_VALUE.get.call(this); }, set(v) { SELECT_VALUE.set.call(this, v); paint(); } });
+  paint();
+
+  let menu = null, active = 0, keyT = 0;
+  const items = () => [...menu.children];
+  function setActive(i) {
+    const n = sel.options.length; active = (i % n + n) % n;
+    items().forEach((li, j) => li.classList.toggle("on", j === active));
+    btn.setAttribute("aria-activedescendant", menu.children[active].id);
+    menu.children[active].scrollIntoView({ block: "nearest" });
+  }
+  function place() {
+    const r = btn.getBoundingClientRect(), mh = Math.min(400, innerHeight * 0.7, menu.scrollHeight);
+    const below = innerHeight - r.bottom - 10, up = below < mh && r.top > below;
+    menu.style.minWidth = r.width + "px";
+    menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = (up ? r.top - mh - 6 : r.bottom + 6) + "px";
+    menu.classList.toggle("up", up);
+  }
+  function choose(i) {
+    const changed = sel.selectedIndex !== i;
+    sel.selectedIndex = i; paint(); close(true);
+    if (changed) sel.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function open() {
+    if (openSel) openSel.close();
+    const id = "sm" + Math.random().toString(36).slice(2, 8);
+    menu = document.createElement("ul");
+    menu.className = "sel-menu"; menu.id = id; menu.setAttribute("role", "listbox"); menu.setAttribute("aria-label", label);
+    menu.innerHTML = [...sel.options].map((o, j) =>
+      `<li role="option" id="${id}-${j}" aria-selected="${j === sel.selectedIndex}" style="--k:${j}">${dotFor(o.text)}<span>${esc(o.text)}</span>${j === sel.selectedIndex ? ICON.ok : ""}</li>`).join("");
+    document.body.appendChild(menu); place();
+    menu.addEventListener("pointerdown", e => e.preventDefault());           // keep focus on the button
+    menu.addEventListener("click", e => { const li = e.target.closest("li"); if (li) choose(items().indexOf(li)); });
+    menu.addEventListener("pointermove", e => { const li = e.target.closest("li"); if (li && items().indexOf(li) !== active) setActive(items().indexOf(li)); });
+    btn.setAttribute("aria-controls", id); btn.setAttribute("aria-expanded", "true"); wrap.classList.add("open");
+    setActive(Math.max(0, sel.selectedIndex));
+    openSel = { close, btn, menu };
+  }
+  function close(refocus) {
+    if (!menu) return;
+    const m = menu; menu = null;
+    m.classList.add("closing"); setTimeout(() => m.remove(), 150);
+    btn.setAttribute("aria-expanded", "false"); btn.removeAttribute("aria-activedescendant"); wrap.classList.remove("open");
+    if (openSel && openSel.btn === btn) openSel = null;
+    if (refocus && btn.isConnected) btn.focus();
+  }
+  btn.addEventListener("click", () => { if (performance.now() - keyT < 300) return; menu ? close() : open(); });
+  btn.addEventListener("keydown", e => {
+    const k = e.key;
+    if (!menu) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(k)) { e.preventDefault(); e.stopPropagation(); keyT = performance.now(); open(); }
+      return;
+    }
+    if (k === "ArrowDown") setActive(active + 1);
+    else if (k === "ArrowUp") setActive(active - 1);
+    else if (k === "Home") setActive(0);
+    else if (k === "End") setActive(-1);
+    else if (k === "Enter" || k === " ") { keyT = performance.now(); choose(active); }
+    else if (k === "Escape") close(true);
+    else if (k === "Tab") { close(); return; }
+    else if (k.length === 1) {                                              // type a letter to jump
+      const opts = [...sel.options], c = k.toLowerCase();
+      let j = opts.findIndex((o, i) => i > active && o.text.toLowerCase().startsWith(c));
+      if (j < 0) j = opts.findIndex(o => o.text.toLowerCase().startsWith(c));
+      if (j >= 0) setActive(j);
+    } else return;
+    e.preventDefault(); e.stopPropagation();                                 // keep Enter/Esc away from the edit row
+  });
+}
+document.addEventListener("pointerdown", e => {
+  if (openSel && !openSel.menu.contains(e.target) && !openSel.btn.contains(e.target)) openSel.close();
+}, true);
+addEventListener("scroll", e => { if (openSel && !openSel.menu.contains(e.target)) openSel.close(); }, true);
+addEventListener("resize", () => openSel?.close());
+["f-cat", "f-scope", "f-sort"].forEach(id => enhanceSelect($(id)));
+
+// read-quality label from the reading service's confidence score (0-100)
+function quality(x) {
+  const c = Number(x.confidence || 0);
+  if (x.needsReview) return { cls: "low", text: c === 0 ? "Not read - type it in" : "Unclear - please check" };
+  if (c < 80) return { cls: "checked", text: "Checked by you" };   // edited, so the user fixed it
+  if (c < 90) return { cls: "fair", text: "Readable" };
+  return { cls: "good", text: "Read clearly" };
+}
+
+// The API returns the latest 50 expenses without ?month=, and EVERY expense of
+// a month with ?month=. Load both and merge them, so the selected month is
+// always complete even when you have more than 50 receipts in total.
+async function loadExpenses() {
+  const month = $("month").value || thisMonth();
+  const [recent, monthly] = await Promise.all([
+    api("GET", "/expenses"),
+    api("GET", "/expenses?month=" + encodeURIComponent(month))
+  ]);
+  const byId = new Map();
+  [...recent.expenses, ...monthly.expenses].forEach(x => byId.set(x.id, x));
+  allExpenses = [...byId.values()];
+  knownIds = new Set(allExpenses.map(x => x.id));
+  renderExpenses();
+  return allExpenses;
+}
+
+function sorted(list) {
+  const [k, dir] = view.sort.split("-");
+  const m = dir === "desc" ? -1 : 1;
+  const val = {
+    date: x => x.id, amount: x => Number(x.amount), vendor: x => String(x.vendor).toLowerCase(),
+    category: x => x.category, conf: x => Number(x.confidence || 0), review: x => (x.needsReview ? 1 : 0)
+  }[k];
+  return [...list].sort((a, b) => {
+    const A = val(a), B = val(b);
+    const r = typeof A === "string" ? A.localeCompare(B) : A - B;
+    return r * m || String(b.id).localeCompare(String(a.id));
+  });
+}
+
+function renderExpenses() {
+  const q = $("f-search").value.trim().toLowerCase();
+  const cat = $("f-cat").value, scope = $("f-scope").value, onlyReview = $("f-review").checked;
+  const month = $("month").value || thisMonth();
+  let list = allExpenses.filter(x =>
+    (!q || String(x.vendor).toLowerCase().includes(q)) &&
+    (!cat || x.category === cat) &&
+    (scope === "all" || String(x.date).startsWith(month)) &&
+    (!onlyReview || x.needsReview));
+  list = sorted(list);
+
+  const rows = $("rows"); rows.innerHTML = "";
+  list.forEach(x => rows.appendChild(x.id === editingId ? editRow(x) : viewRow(x)));
+  flashId = null;
+
+  // rows glide in when the list itself changes (load, sort, filter), not on an edit or a delete
+  const ids = list.map(x => x.id), same = ids.join("|") === lastIds.join("|");
+  const onlyRemoved = lastIds.length > ids.length && lastIds.filter(i => ids.includes(i)).join("|") === ids.join("|");
+  if (!REDUCE && !same && !onlyRemoved)
+    [...rows.children].slice(0, 14).forEach((tr, i) => { tr.style.setProperty("--r", i); tr.classList.add("rise"); });
+  lastIds = ids;
+
+  const total = list.reduce((s, x) => s + Number(x.amount || 0), 0);
+  $("list-sum").textContent = list.length ? `Showing ${list.length} of ${allExpenses.length} · total ${money(total)}` : "";
+  $("empty").classList.toggle("hidden", list.length > 0);
+  $("empty").innerHTML = allExpenses.length
+    ? "<b>No expenses match</b>Try another month, category or search."
+    : "<b>No expenses yet</b>Upload a receipt and it appears here within a few seconds.";
+
+  const [k, dir] = view.sort.split("-");
+  document.querySelectorAll("th.sort").forEach(th => {
+    const on = th.dataset.k === k;
+    th.querySelector(".arr").textContent = on ? (dir === "asc" ? "▲" : "▼") : "";
+    th.setAttribute("aria-sort", on ? (dir === "asc" ? "ascending" : "descending") : "none");
+  });
+}
+
+function viewRow(x) {
+  const tr = document.createElement("tr");
+  if (x.id === flashId) tr.className = "flash";
+  if (x.id === deletingId) tr.className = "deleting";
+  const qu = quality(x), c = Number(x.confidence || 0);
+  const color = CAT_COLORS[x.category] || CAT_COLORS.Other;
+  tr.innerHTML =
+    `<td class="date">${esc(x.date)}</td>
+     <td class="vend"><span class="vendor">${esc(x.vendor)}</span>${x.needsReview ? '<span class="pill review">needs review</span>' : ""}</td>
+     <td class="cat"><span class="pill" style="--c:${color}">${esc(x.category)}</span></td>
+     <td class="qual"><div class="q ${qu.cls}" title="Confidence reported by the AWS reading service"><div class="qb"><i style="width:${Math.min(c, 100)}%"></i></div><b>${c ? c.toFixed(1) + "%" : "-"}</b><small>${qu.text}</small></div></td>
+     <td class="amt">${money(x.amount)}</td>
+     <td class="act"></td>`;
+  const act = tr.querySelector(".act");
+  if (x.id === deletingId) {
+    act.innerHTML = `<div class="confirm" style="justify-content:flex-end">Delete? <button class="danger" type="button">Delete</button><button class="ghost" type="button">Keep</button></div>`;
+    const [yes, no] = act.querySelectorAll("button");
+    yes.onclick = () => deleteExpense(x, yes);
+    no.onclick = () => { deletingId = null; renderExpenses(); };
+  } else {
+    act.innerHTML = `<button class="ib" type="button" title="Edit" aria-label="Edit ${esc(x.vendor)}">${ICON.edit}</button><button class="ib del" type="button" title="Delete" aria-label="Delete ${esc(x.vendor)}">${ICON.del}</button>`;
+    const [ed, del] = act.querySelectorAll("button");
+    ed.onclick = () => { editingId = x.id; deletingId = null; renderExpenses(); };
+    del.onclick = () => { deletingId = x.id; editingId = null; renderExpenses(); };
+  }
+  return tr;
+}
+
+function editRow(x) {
+  const tr = document.createElement("tr");
+  tr.className = "editing";
+  tr.innerHTML =
+    `<td class="date">${esc(x.date)}</td>
+     <td class="vend"><input type="text" maxlength="80" aria-label="Shop name"></td>
+     <td class="cat"><select aria-label="Category">${CATEGORIES.map(c => `<option>${c}</option>`).join("")}</select></td>
+     <td class="qual small">Saving marks it as checked</td>
+     <td class="amt"><input class="amt-in" type="number" min="0.01" step="0.01" aria-label="Amount"></td>
+     <td class="act"><button class="ib save" type="button" title="Save" aria-label="Save">${ICON.ok}</button><button class="ib" type="button" title="Cancel" aria-label="Cancel">${ICON.no}</button><div class="rowmsg"></div></td>`;
+  const vIn = tr.querySelector(".vend input"), cIn = tr.querySelector("select"), aIn = tr.querySelector(".amt-in");
+  vIn.value = x.vendor; cIn.value = CATEGORIES.includes(x.category) ? x.category : "Other"; aIn.value = x.amount;
+  enhanceSelect(cIn);
+  const [save, cancel] = tr.querySelectorAll(".act button");
+  const msg = tr.querySelector(".rowmsg");
+  const doSave = async () => {
+    const amount = Number(aIn.value), vendor = vIn.value.trim();
+    if (!(amount > 0)) { msg.textContent = "Enter a positive amount."; return aIn.focus(); }
+    if (!vendor) { msg.textContent = "Shop name can't be empty."; return vIn.focus(); }
+    save.disabled = true; msg.textContent = "";
+    try {
+      await api("PUT", "/expenses/" + encodeURIComponent(x.id), { amount, vendor, category: cIn.value });
+      editingId = null; flashId = x.id; await refreshAll();
+    } catch (err) { msg.textContent = err.message; save.disabled = false; }
+  };
+  save.onclick = doSave;
+  cancel.onclick = () => { editingId = null; renderExpenses(); };
+  tr.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); doSave(); }
+    if (e.key === "Escape") { editingId = null; renderExpenses(); }
+  });
+  setTimeout(() => aIn.focus(), 0);
+  return tr;
+}
+
+async function deleteExpense(x, btn) {
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Deleting';
+  try {
+    await api("DELETE", "/expenses/" + encodeURIComponent(x.id));
+    deletingId = null; await refreshAll();
+  } catch (err) { deletingId = null; renderExpenses(); say("upload-msg", "Could not delete: " + err.message, "err"); }
+}
+
+["f-search", "f-cat", "f-scope", "f-review", "f-sort"].forEach(id =>
+  $(id).addEventListener(id === "f-search" ? "input" : "change", () => {
+    if (id === "f-sort") view.sort = $("f-sort").value;
+    renderExpenses();
+  }));
+document.querySelectorAll("th.sort").forEach(th => {
+  th.tabIndex = 0;                     // reachable with Tab; Enter or Space sorts
+  th.onclick = () => {
+    const k = th.dataset.k, [cur, dir] = view.sort.split("-");
+    const natural = (k === "vendor" || k === "category") ? "asc" : "desc";
+    view.sort = k + "-" + (cur === k ? (dir === "asc" ? "desc" : "asc") : natural);
+    if ([...$("f-sort").options].some(o => o.value === view.sort)) $("f-sort").value = view.sort;
+    renderExpenses();
+  };
+  th.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); th.onclick(); } };
+});
+
+// ---------------------------------------------------------------- dashboard
+async function loadSummary() {
+  const s = await api("GET", "/summary?month=" + encodeURIComponent($("month").value || thisMonth()));
+  countTo($("st-total"), s.total, money); countTo($("st-count"), s.count, String); countTo($("st-review"), s.needsReview, String);
+  $("hello-sub").textContent = `Here's where your money went in ${monthName(s.month || $("month").value)}.`;
+  $("kpi-review").classList.toggle("warn", s.needsReview > 0);
+  const bar = $("st-bar"), fill = bar.querySelector("i"), bs = $("bstatus");
+  if (s.budget) {
+    const pct = s.budgetUsedPercent, diff = Number(s.total) - Number(s.budget), over = diff > 0;
+    $("st-budget-label").innerHTML = `Budget ${esc(money(s.budget))}` + (over ? '<span class="chip">Over budget</span>' : "");
+    countTo($("st-pct"), pct, v => v + "%");
+    $("st-note").textContent = over ? `Exceeded by ${money(diff)}` : `${money(-diff)} left this month`;
+    fill.style.width = Math.min(pct, 100) + "%"; bar.classList.toggle("over", over);
+    $("kpi-budget").classList.toggle("over", over);
+    bs.className = "bstatus" + (over ? " over" : "");
+    bs.innerHTML = over
+      ? `<b>Exceeded by ${esc(money(diff))}</b>You spent ${esc(money(s.total))} of your ${esc(money(s.budget))} budget (${esc(pct)}%).`
+      : `<b>${esc(money(-diff))} left</b>You spent ${esc(money(s.total))} of your ${esc(money(s.budget))} budget (${esc(pct)}%).`;
+    $("reset-wrap").classList.remove("hidden");
+    if (document.activeElement !== $("budget-input")) $("budget-input").value = s.budget;
+  } else {
+    $("st-budget-label").textContent = "Budget not set"; $("st-pct").textContent = ""; $("st-pct")._v = 0; $("st-note").textContent = "";
+    fill.style.width = "0%"; bar.classList.remove("over"); $("kpi-budget").classList.remove("over");
+    bs.className = "bstatus hidden"; $("reset-wrap").classList.add("hidden");
+  }
+
+  const cats = Object.keys(s.byCategory);
+  if (catChart) catChart.destroy();
+  catChart = new Chart($("chart-cat"), { type: "doughnut",
+    data: { labels: cats.length ? cats : ["No data yet"], datasets: [{
+      data: cats.length ? cats.map(c => s.byCategory[c]) : [1],
+      backgroundColor: cats.length ? cats.map(c => CAT_COLORS[c] || CAT_COLORS.Other) : ["#e3e7e2"], borderWidth: 2, borderColor: "#fff" }] },
+    options: { maintainAspectRatio: false, cutout: "62%",
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { family: "Inter", size: 12 } } },
+                 tooltip: { enabled: cats.length > 0 } } } });
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart($("chart-trend"), { type: "bar",
+    data: { labels: s.trend.map(t => t.month), datasets: [{ label: "Total spent", data: s.trend.map(t => t.total),
+      backgroundColor: s.trend.map((t, i) => i === s.trend.length - 1 ? "#0c3b3d" : "#2bb39a"), borderRadius: 8, maxBarThickness: 46 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, grid: { color: "#eef0ec" }, ticks: { font: { family: "Inter", size: 11 } } },
+                x: { grid: { display: false }, ticks: { font: { family: "Inter", size: 11 } } } } } });
+}
+
+async function refreshAll() {
+  try { await Promise.all([loadExpenses(), loadSummary()]); }
+  catch (err) { say("upload-msg", err.message, "err"); }
+}
+$("refresh").onclick = refreshAll;
+$("month").onchange = refreshAll;     // reload: the table needs that month's full list
+
+// ---------------------------------------------------------------- budget
+$("budget-btn").onclick = async () => {
+  const limit = Number($("budget-input").value);
+  if (!(limit > 0)) return say("budget-msg", "Enter a positive number.", "err");
+  try { await api("PUT", "/budget", { limit }); say("budget-msg", "Budget saved.", "ok"); await loadSummary(); }
+  catch (err) { say("budget-msg", err.message, "err"); }
+};
+$("reset-btn").onclick = () => { $("reset-btn").classList.add("hidden"); $("reset-confirm").classList.remove("hidden"); };
+$("reset-no").onclick = () => { $("reset-confirm").classList.add("hidden"); $("reset-btn").classList.remove("hidden"); };
+$("reset-yes").onclick = async () => {
+  $("reset-yes").disabled = true;
+  try {
+    await api("DELETE", "/budget");
+    $("budget-input").value = ""; say("budget-msg", "Budget removed.", "ok"); await loadSummary();
+  } catch (err) { say("budget-msg", err.message, "err"); }
+  finally { $("reset-yes").disabled = false; $("reset-no").onclick(); }
+};
+
+// ---------------------------------------------------------------- file picker + drag and drop
+function setStage(cls, text, pct) {
+  $("stage").className = "stage" + (cls ? " " + cls : "");
+  if (text !== undefined) $("stage-state").textContent = text;
+  if (pct !== undefined) $("pbar").style.width = pct + "%";
+}
+function showPreview() {
+  const f = $("file").files[0];
+  if (!f) return $("stage").classList.add("hidden");
+  $("preview-img").src = URL.createObjectURL(f);
+  $("preview-name").textContent = `${f.name} · ${(f.size / 1024).toFixed(0)} KB`;
+  setStage("", "Ready to upload", 0);
+  step(0); say("upload-msg", "");
+}
+$("file").onchange = showPreview;
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+drop.addEventListener("drop", e => {
+  if (e.dataTransfer.files.length) { $("file").files = e.dataTransfer.files; showPreview(); }
+});
+
+// PUT to the pre-signed S3 URL with real upload progress
+function putWithProgress(url, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", file.type);
+    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
+    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve()
+      : reject(new Error("Upload to S3 failed (" + xhr.status + "). Check the bucket CORS settings."));
+    xhr.onerror = () => reject(new Error("Upload to S3 failed. Check your connection and the bucket CORS settings."));
+    xhr.send(file);
+  });
+}
+
+// ---------------------------------------------------------------- upload
+$("upload-btn").onclick = async () => {
+  const file = $("file").files[0];
+  if (!file) return say("upload-msg", "Choose a receipt photo first.", "err");
+  if (!["image/jpeg", "image/png"].includes(file.type)) return say("upload-msg", "Only JPEG or PNG images are supported.", "err");
+  if (file.size > 5 * 1024 * 1024) return say("upload-msg", "The image is larger than 5 MB.", "err");
+
+  const btn = $("upload-btn"); btn.disabled = true;
+  const label = btn.textContent;
+  let current = 1;
+  say("upload-msg", "");
+  try {
+    btn.innerHTML = '<span class="spin"></span>Getting upload link...';
+    step(1, "active"); setStage("uploading", "Asking the API for a secure link...", 3);
+    const { uploadUrl } = await api("POST", "/upload-url", { contentType: file.type });
+
+    current = 2; step(2, "active");
+    btn.innerHTML = '<span class="spin"></span>Uploading...';
+    await putWithProgress(uploadUrl, file, p => setStage("uploading", `Uploading to S3... ${p}%`, p));
+
+    current = 3; step(3, "active");
+    btn.innerHTML = '<span class="spin"></span>AWS is reading...';
+    setStage("reading", "Reading the receipt (Textract, falling back to Rekognition)...", 100);
+    const before = new Set(knownIds);
+    let found = null;
+    for (let i = 0; i < 15 && !found; i++) {           // wait up to ~30 seconds
+      await new Promise(r => setTimeout(r, 2000));
+      const list = await loadExpenses();
+      found = list.find(x => !before.has(x.id)) || null;
+    }
+    if (found) { flashId = found.id; if ($("f-scope").value === "month" && !found.date.startsWith($("month").value)) $("f-scope").value = "all"; }
+    await loadSummary(); renderExpenses();
+    $("file").value = "";
+    if (found) {
+      step(4, ""); setStage("done", `Saved: ${found.vendor}, ${money(found.amount)} (${found.category})`, 100);
+      say("upload-msg", `Done! Read with ${Number(found.confidence || 0).toFixed(1)}% confidence.`, "ok");
+      const r = $("stage").getBoundingClientRect();
+      window.burst?.(r.left + 50, r.top + r.height / 2, 34, 130);
+      setTimeout(() => { if ($("stage").classList.contains("done")) $("stage").classList.add("hidden"); }, 4000);
+    } else {
+      step(3, "fail"); setStage("", "No new expense appeared", 100);
+      say("upload-msg", "Uploaded, but no new expense yet: it may be a duplicate or unreadable. Press Refresh, or check the Lambda logs.", "err");
+    }
+  } catch (err) { step(current, "fail"); setStage("", "Upload stopped", 0); say("upload-msg", err.message, "err"); }
+  finally { btn.disabled = false; btn.textContent = label; }
+};
+
+// ---------------------------------------------------------------- start
+(function init() {
+  const s = loadSession();
+  if (s) { session = s; try { if (decodeJwt(s.idToken).exp * 1000 > Date.now()) return showApp(); } catch {} }
+  logout();
+})();
+</script>
+
+<script type="module">
+// =====================================================================
+//  THREE.JS SCENES
+//  Login: receipts and coins orbit a glowing wireframe "cloud" while data
+//  particles rise. Dashboard: a wave of light points that ripples under
+//  the mouse. If WebGL or the CDN is unavailable the page works as before.
+// =====================================================================
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ptr = { x: 0, y: 0, tx: 0, ty: 0, cx: -1e4, cy: -1e4 };   // smoothed -1..1, target, raw client px
+addEventListener("pointermove", e => {
+  ptr.tx = e.clientX / innerWidth * 2 - 1; ptr.ty = e.clientY / innerHeight * 2 - 1;
+  ptr.cx = e.clientX; ptr.cy = e.clientY;
+}, { passive: true });
+
+let dotTex = null;
+function dot() {
+  if (dotTex) return dotTex;
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.3, "rgba(255,255,255,.6)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return (dotTex = new THREE.CanvasTexture(c));
+}
+
+const RECEIPTS = [
+  { shop: "BISMILLAH BIRYANI", date: "16-12-2026", items: [["Chicken biryani", 520], ["Raita", 80], ["Cold drink", 256]], total: 856 },
+  { shop: "GREEN VALLEY MART", date: "16-12-2026", items: [["Rice 5kg", 2100], ["Cooking oil", 1650], ["Milk x4", 1050]], total: 4800 },
+  { shop: "AL-MADINA PETROL", date: "15-12-2026", items: [["Super 28.5 L", 7739]], total: 7739 },
+  { shop: "CHAI CORNER", date: "14-12-2026", items: [["Karak chai x2", 300], ["Samosa x3", 150]], total: 450 }
+];
+function receiptTexture(r) {
+  const W = 256, H = 480, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fffdf7";
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.lineTo(W, H - 14);
+  for (let x = W; x > 0; x -= 16) { g.lineTo(x - 8, H); g.lineTo(x - 16, H - 14); }   // torn zigzag edge
+  g.closePath(); g.fill();
+  const mono = "Consolas, 'Courier New', monospace";
+  const dash = y => { g.strokeStyle = "#b9b4a8"; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(18, y); g.lineTo(W - 18, y); g.stroke(); g.setLineDash([]); };
+  g.textAlign = "center"; g.fillStyle = "#1f2a2b"; g.font = `bold 21px ${mono}`; g.fillText(r.shop, W / 2, 48);
+  g.font = `15px ${mono}`; g.fillStyle = "#777"; g.fillText(r.date, W / 2, 74);
+  dash(94);
+  g.font = `16px ${mono}`; g.fillStyle = "#333"; let y = 126;
+  r.items.forEach(([n, a]) => { g.textAlign = "left"; g.fillText(n, 20, y); g.textAlign = "right"; g.fillText(a.toLocaleString(), W - 20, y); y += 30; });
+  dash(y - 8);
+  g.font = `bold 20px ${mono}`; g.fillStyle = "#0c3b3d"; g.textAlign = "left"; g.fillText("TOTAL", 20, y + 26);
+  g.textAlign = "right"; g.fillText(r.total.toLocaleString(), W - 20, y + 26);
+  g.textAlign = "center"; g.font = `13px ${mono}`; g.fillStyle = "#999"; g.fillText("THANK YOU", W / 2, H - 110);
+  g.fillStyle = "#2a2a2a"; for (let x = 40; x < W - 40;) { const w = 1 + Math.floor(Math.random() * 3); g.fillRect(x, H - 92, w, 44); x += w + 1 + Math.floor(Math.random() * 3); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+const views = [];
+function makeView(canvas, build) {
+  if (!canvas) return null;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" }); }
+  catch { return null; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const v = { canvas, renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, 1, 0.1, 100), visible: false, w: 0, h: 0, shown: false };
+  build(v);
+  new IntersectionObserver(es => { v.visible = es[es.length - 1].isIntersecting; }).observe(canvas);
+  views.push(v);
+  return v;
+}
+function fit(v) {
+  const w = v.canvas.clientWidth, h = v.canvas.clientHeight;
+  if (!w || !h) return false;
+  if (w !== v.w || h !== v.h) { v.w = w; v.h = h; v.renderer.setSize(w, h, false); v.camera.aspect = w / h; v.camera.updateProjectionMatrix(); v.resize?.(w, h); }
+  return true;
+}
+
+// ------------------------------------------------------------- login scene
+function buildAuth(v) {
+  const { scene, camera, renderer } = v;
+  camera.position.set(0, 0, 10);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+  const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(4, 6, 8); scene.add(key);
+  const mintL = new THREE.PointLight(0x2bb39a, 40, 22); mintL.position.set(-2, -3, 4); scene.add(mintL);
+  const coralL = new THREE.PointLight(0xff6b4a, 24, 20); coralL.position.set(5, 3, 3); scene.add(coralL);
+
+  const root = new THREE.Group(); scene.add(root);
+
+  // the "cloud": wireframe icosahedron, glowing nodes and a soft halo
+  const core = new THREE.Group(); root.add(core);
+  const ico = new THREE.IcosahedronGeometry(2.1, 2);
+  core.add(new THREE.LineSegments(new THREE.WireframeGeometry(ico),
+    new THREE.LineBasicMaterial({ color: 0x5fd3bc, transparent: true, opacity: 0.18, depthWrite: false })));
+  const p = ico.attributes.position, seen = new Set(), pts = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`;
+    if (!seen.has(k)) { seen.add(k); pts.push(p.getX(i), p.getY(i), p.getZ(i)); }
+  }
+  const nodeGeo = new THREE.BufferGeometry(); nodeGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  core.add(new THREE.Points(nodeGeo, new THREE.PointsMaterial({ map: dot(), color: 0x9ff0dc, size: 0.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot(), color: 0x2bb39a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.setScalar(6.5); core.add(halo);
+
+  // orbit paths
+  [[3.1, 0.55, 0.25], [4.0, 0.62, -0.3]].forEach(([r, sq, tilt]) => {
+    const curve = new THREE.EllipseCurve(0, 0, r, r * sq, 0, Math.PI * 2);
+    const g = new THREE.BufferGeometry().setFromPoints(curve.getPoints(160));
+    const line = new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: 0x9ff0dc, transparent: true, opacity: 0.14, depthWrite: false }));
+    line.rotation.x = Math.PI / 2 - 0.12; line.rotation.z = tilt; root.add(line);
+  });
+
+  // receipts
+  const receipts = RECEIPTS.map((r, i) => {
+    const tex = receiptTexture(r); tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const w = 1.45, h = w * 480 / 256, g = new THREE.PlaneGeometry(w, h, 1, 24), pos = g.attributes.position;
+    for (let j = 0; j < pos.count; j++) pos.setZ(j, 0.1 * Math.sin((pos.getY(j) / h + 0.5) * Math.PI * 1.4 + i));   // paper curl
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9, alphaTest: 0.5, envMapIntensity: 0.6 }));
+    m.userData = { a: i / RECEIPTS.length * Math.PI * 2 + 0.4, y: [0.9, -0.8, 0.35, -1.3][i], r: 3.1, ph: i * 1.7, s: 1, flip: 0, flipT: 0 };
+    root.add(m); return m;
+  });
+
+  // gold coins
+  const coinMat = new THREE.MeshStandardMaterial({ color: 0xffc94d, metalness: 0.9, roughness: 0.3, envMapIntensity: 1.6, emissive: 0x3a2600, emissiveIntensity: 0.6 });
+  const coinGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.06, 48), rimGeo = new THREE.TorusGeometry(0.36, 0.025, 10, 48), inGeo = new THREE.TorusGeometry(0.24, 0.014, 8, 40);
+  const coins = Array.from({ length: 7 }, (_, i) => {
+    const g = new THREE.Group(), c = new THREE.Mesh(coinGeo, coinMat);
+    c.rotation.x = Math.PI / 2; g.add(c, new THREE.Mesh(rimGeo, coinMat), new THREE.Mesh(inGeo, coinMat));
+    g.userData = { a: i / 7 * Math.PI * 2, r: 2.5 + (i % 3) * 0.75, y: ((i * 37) % 9) / 9 * 3.6 - 1.8, sp: 0.22 + (i % 4) * 0.08, spin: 1 + (i % 3) * 0.6, ph: i * 1.3 };
+    g.scale.setScalar(0.7 + (i % 3) * 0.2); root.add(g); return g;
+  });
+
+  // rising data particles
+  const N = 420, dp = new Float32Array(N * 3), sp = new Float32Array(N);
+  for (let i = 0; i < N; i++) { dp[i * 3] = (Math.random() - 0.5) * 18; dp[i * 3 + 1] = (Math.random() - 0.5) * 11; dp[i * 3 + 2] = -7 + Math.random() * 9; sp[i] = 0.15 + Math.random() * 0.5; }
+  const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute("position", new THREE.BufferAttribute(dp, 3));
+  scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: dot(), color: 0x7fe6cf, size: 0.09, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending })));
+
+  // hover a receipt to bring it forward, click to flip it
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let hovered = null;
+  v.canvas.addEventListener("click", () => { if (hovered) hovered.userData.flipT += Math.PI * 2; });
+
+  // keep the scene to the right of the text column (text ends near 520px)
+  v.resize = (w, h) => {
+    const unitsPerPx = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z / h;
+    const stacked = innerWidth <= 860;
+    const freeLeft = stacked ? 0 : Math.min(520, w * 0.55);              // px taken by the text
+    const cx = stacked ? w / 2 : freeLeft + (w - freeLeft) * 0.45;      // centre of the free area, px
+    const s = stacked ? Math.max(0.5, Math.min(0.8, w / 760)) : Math.max(0.55, Math.min(0.92, (w - freeLeft + 260) / 900));
+    root.position.set((cx - w / 2) * unitsPerPx, stacked ? -0.2 : 0.15, 0);
+    root.scale.setScalar(s);
+  };
+  v.update = (t, dt) => {
+    root.rotation.y = ptr.x * 0.35; root.rotation.x = ptr.y * 0.18;
+    camera.position.x = ptr.x * 0.5; camera.position.y = -ptr.y * 0.3; camera.lookAt(0, 0, 0);
+    core.rotation.y = t * 0.12; core.rotation.x = Math.sin(t * 0.3) * 0.2;
+    halo.material.opacity = 0.3 + Math.sin(t * 1.6) * 0.07;
+
+    const rect = v.canvas.getBoundingClientRect();
+    ndc.set((ptr.cx - rect.left) / rect.width * 2 - 1, -((ptr.cy - rect.top) / rect.height) * 2 + 1);
+    let hit = null;
+    if (Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1) { ray.setFromCamera(ndc, camera); hit = ray.intersectObjects(receipts, false)[0]?.object || null; }
+    if (hit !== hovered) { hovered = hit; v.canvas.dataset.cursor = hit ? "hover" : ""; }
+
+    receipts.forEach(m => {
+      const u = m.userData, hov = m === hovered;
+      u.a += dt * (hov ? 0.02 : 0.16);
+      u.flip += (u.flipT - u.flip) * Math.min(1, dt * 3);
+      m.position.set(Math.cos(u.a) * u.r, u.y + Math.sin(t * 0.8 + u.ph) * 0.18, Math.sin(u.a) * u.r * 0.55);
+      m.rotation.set(Math.sin(t * 0.5 + u.ph) * 0.15, Math.sin(t * 0.4 + u.ph) * 0.45 + u.flip, Math.sin(t * 0.6 + u.ph) * 0.12);
+      u.s += ((hov ? 1.15 : 1) - u.s) * Math.min(1, dt * 8); m.scale.setScalar(u.s);
+    });
+    coins.forEach(c => {
+      const u = c.userData; u.a += dt * u.sp;
+      c.position.set(Math.cos(u.a) * u.r, u.y + Math.sin(t + u.ph) * 0.25, Math.sin(u.a) * u.r * 0.6);
+      c.rotation.y += dt * u.spin; c.rotation.z = Math.sin(t * 0.7 + u.ph) * 0.3;
+    });
+    const a = dustGeo.attributes.position.array;
+    for (let i = 0; i < N; i++) { a[i * 3 + 1] += sp[i] * dt; if (a[i * 3 + 1] > 5.5) a[i * 3 + 1] = -5.5; a[i * 3] += Math.sin(t * 0.5 + i) * dt * 0.05; }
+    dustGeo.attributes.position.needsUpdate = true;
+  };
+}
+
+// ------------------------------------------------------------- dashboard wave
+function buildApp(v) {
+  const { scene, camera } = v;
+  camera.fov = 50; camera.position.set(0, 2.4, 7); camera.lookAt(0, -1.6, -3);
+  const COLS = 160, ROWS = 46, S = 0.3, n = COLS * ROWS;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), base = new Float32Array(n * 2);
+  const near = new THREE.Color(0x9ff0dc), far = new THREE.Color(0x14615c), c = new THREE.Color();
+  for (let r = 0, i = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++, i++) {
+    const x = (q - COLS / 2) * S, z = (r - ROWS) * S + 2.5;
+    base[i * 2] = x; base[i * 2 + 1] = z; pos[i * 3] = x; pos[i * 3 + 2] = z;
+    const edge = 1 - Math.pow(Math.abs(q / COLS - 0.5) * 2, 3);
+    c.copy(far).lerp(near, Math.pow(r / ROWS, 0.7)).multiplyScalar(0.45 + 0.75 * edge);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ map: dot(), size: 0.13, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ray = new THREE.Raycaster(), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
+  let rx = 0, rz = -2, amp = 0;
+  v.update = (t, dt) => {
+    camera.position.x = ptr.x * 0.8; camera.lookAt(0, -1.6, -3);
+    const rect = v.canvas.getBoundingClientRect();
+    const inside = ptr.cx >= rect.left && ptr.cx <= rect.right && ptr.cy >= rect.top && ptr.cy <= rect.bottom;
+    if (inside) {
+      ndc.set((ptr.cx - rect.left) / rect.width * 2 - 1, -((ptr.cy - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      if (ray.ray.intersectPlane(plane, hit)) { rx += (hit.x - rx) * Math.min(1, dt * 8); rz += (hit.z - rz) * Math.min(1, dt * 8); }
+    }
+    amp += ((inside ? 1 : 0) - amp) * Math.min(1, dt * 3);
+    for (let i = 0; i < n; i++) {
+      const x = base[i * 2], z = base[i * 2 + 1], d2 = (x - rx) ** 2 + (z - rz) ** 2;
+      pos[i * 3 + 1] = 0.38 * Math.sin(x * 0.45 + t * 0.9) + 0.28 * Math.cos(z * 0.6 + t * 0.7) + 0.14 * Math.sin((x + z) * 0.8 + t * 1.3)
+                     + amp * 1.1 * Math.exp(-d2 / 2.5) * Math.cos(Math.sqrt(d2) * 1.6 - t * 4);
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
+}
+
+const auth = makeView(document.getElementById("scene-auth"), buildAuth);
+makeView(document.getElementById("scene-app"), buildApp);
+if (auth) document.documentElement.classList.add("has3d");
+
+let last = performance.now(), time = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!document.hidden) {
+    if (!REDUCE) { time += dt; const k = Math.min(1, dt * 4); ptr.x += (ptr.tx - ptr.x) * k; ptr.y += (ptr.ty - ptr.y) * k; }
+    else time = 2;
+    for (const v of views) {
+      if (!v.visible || !fit(v)) continue;
+      v.update(time, REDUCE ? 0 : dt);
+      v.renderer.render(v.scene, v.camera);
+      if (!v.shown) { v.shown = true; v.canvas.classList.add("ready"); }
+    }
+  }
+  if (REDUCE) setTimeout(() => requestAnimationFrame(frame), 500);   // still picture, refreshed for resizes
+  else requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
